@@ -433,10 +433,17 @@ async function searchPlace(e){
     map.setView([+j[0].lat,+j[0].lon],14);
   }catch{ log('تعذّر البحث. تحقق من الاتصال بالإنترنت.','er'); }
 }
+let meMk=null, meCirc=null;
 function locateMe(){
   if(!navigator.geolocation){ log('المتصفح لا يدعم تحديد الموقع.','er'); return; }
-  navigator.geolocation.getCurrentPosition(p=>map.setView([p.coords.latitude,p.coords.longitude],16),
-    ()=>log('لم يُسمح بتحديد الموقع. فعّل الإذن أو ابحث بالاسم.','er'));
+  navigator.geolocation.getCurrentPosition(p=>{
+    const ll=[p.coords.latitude,p.coords.longitude], acc=p.coords.accuracy||0;
+    try{ if(meMk) map.removeLayer(meMk); if(meCirc) map.removeLayer(meCirc); }catch(e){}
+    meCirc=L.circle(ll,{radius:Math.min(acc,500),color:'#e53935',weight:1,fillColor:'#e53935',fillOpacity:.12,interactive:false}).addTo(map);
+    meMk=L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor:'#e53935',fillOpacity:1}).addTo(map).bindTooltip('أنت هنا',{permanent:true,direction:'top',offset:[0,-8]});
+    map.setView(ll,17);
+    if(acc>50) log('دقة الموقع ضعيفة (~'+Math.round(acc)+' م). اخرج إلى مكان مفتوح للحصول على دقة أفضل.','er');
+  },()=>log('لم يُسمح بتحديد الموقع. فعّل الإذن أو ابحث بالاسم.','er'),{enableHighAccuracy:true,timeout:15000,maximumAge:10000});
 }
 // استرجاع حقل محفوظ
 try{ const s=JSON.parse(localStorage.getItem('wf_field')||'null'); if(s&&s.poly&&s.poly.length>=3){ $('fname').value=s.name||''; setField(s.poly,s.name); } }catch{}
