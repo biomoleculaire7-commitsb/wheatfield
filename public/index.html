@@ -380,7 +380,7 @@ checkServer(); setInterval(checkServer,20000);
 const DZ_BOUNDS = [[18.9,-8.8],[37.3,12.1]];
 const map = L.map('map',{minZoom:5,maxBounds:L.latLngBounds(DZ_BOUNDS).pad(.15),maxBoundsViscosity:.9}).setView([28.2,2.6],5);
 const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
-const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri World Imagery'});
+const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:17,maxZoom:20,attribution:'Esri World Imagery'});
 osm.addTo(map);
 L.control.layers({'خريطة الطرق':osm,'أقمار صناعية':sat},null,{position:'topleft'}).addTo(map);
 
@@ -421,7 +421,7 @@ function setField(p,name){
   const c=[p.reduce((a,b)=>a+b[0],0)/p.length,p.reduce((a,b)=>a+b[1],0)/p.length];
   field={poly:p,center:c,area_ha:+areaHa(p).toFixed(2),name:name||'حقلي'};
   $('iArea').textContent=field.area_ha+' هكتار'; $('iCenter').textContent=c[0].toFixed(4)+', '+c[1].toFixed(4);
-  $('bGen').disabled=false; $('bNdvi').disabled=false; ndviClear(); map.fitBounds(poly.getBounds(),{padding:[40,40],maxZoom:18});
+  $('bGen').disabled=false; $('bNdvi').disabled=false; ndviClear(); map.fitBounds(poly.getBounds(),{padding:[40,40],maxZoom:17});
   log(`تم تحديد الحقل: ${field.area_ha} هكتار.`,'ok');
 }
 async function searchPlace(e){
@@ -1084,7 +1084,7 @@ function gmapInit(spots,fc){
   if(!gmap){
     gmap=L.map('gmap',{minZoom:3});
     const osm=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
-    const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri World Imagery'});
+    const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:17,maxZoom:20,attribution:'Esri World Imagery'});
     sat.addTo(gmap);
     L.control.layers({'أقمار صناعية':sat,'خريطة الطرق':osm},null,{position:'topleft'}).addTo(gmap);
     gLayer=L.layerGroup().addTo(gmap);
@@ -1273,7 +1273,7 @@ async function ndviShow(j){
   $('ndviOut').innerHTML=tbox+`<details><summary style="cursor:pointer;margin-bottom:6px">تفاصيل للمختص</summary>${spark}</details>`+`<p class="nd-note" style="margin-top:0">${dt}. المتوسط <b>${mean.toFixed(2)}</b></p>`+
     NDVI_CLS.map((t,k)=>`<div class="nd-bar"><i style="background:${t[1]}"></i><span class="t">${t[2]}</span><b>${Math.round(100*cnt[k]/N)}%</b></div>`).join('')+wtxt+
     '<p class="nd-note">المؤشر يقيس خضرة النبات فقط ولا يحدد السبب (مرض أو عطش أو نقص تسميد). وفي بداية الموسم تكون القيم المنخفضة طبيعية. الغيوم والظلال مستبعدة.</p>';
-  try{ map.fitBounds([[s,w],[n,e]],{padding:[30,30],maxZoom:18}); }catch(err){}
+  try{ map.fitBounds([[s,w],[n,e]],{padding:[30,30],maxZoom:17}); }catch(err){}
 }
 try{ if(localStorage.getItem('wgSimple')==='1') setMode(true); }catch(e){}
 initSupabase();
