@@ -328,7 +328,7 @@ body.simple .btn{font-size:1.1em;padding:14px 16px}
 <script>
 /* ============== الإعدادات ============== */
 const SERVER = 'https://wheatfield.onrender.com';
-const MODEL_URLS = ['./models/wheat-disease.onnx','./models/wheat-disease.tflite']; // ضع النموذج في public/models/
+const MODEL_URLS = ['./models/wheat-cls.onnx','./models/wheat-disease.onnx','./models/wheat-disease.tflite']; // ضع النموذج في public/models/
 const LABELS = ['Aphid','Black Rust','Blast','Brown Rust','Common Root Rot','Fusarium Head','Leaf Blight','Mildew','Mite','Septoria','Smut','Stem_fly','Tan spot','healthy_wheat','yellow_rust']; // ID 0..14 بنفس ترتيب تدريب النموذج
 const THRESH = 0.25;
 const AR = {
@@ -558,7 +558,7 @@ async function launch(){
 
 /* ============== النموذج (TFLite أو ONNX داخل المتصفح) ============== */
 let sess=null, inSize=640, lastErr='';
-const MODEL_VERSION='1';   // غيّر الرقم عند استبدال ملف النموذج على الخادم ليُحمَّل من جديد
+const MODEL_VERSION='3';   // غيّر الرقم عند استبدال ملف النموذج على الخادم ليُحمَّل من جديد
 const CACHE='wf-models-v1';
 async function fetchModel(url){
   const key=url+'?v='+MODEL_VERSION; let c=null;
@@ -601,7 +601,7 @@ async function loadModel(src,name){
       sess={type:'tflite',m,chw};
     }else{
       ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.1/dist/';
-      sess={type:'onnx',s:await ort.InferenceSession.create(src,{executionProviders:['wasm']})};
+      sess={type:'onnx',cls:/cls|class/i.test(String(name||src)),s:await ort.InferenceSession.create(src,{executionProviders:['wasm']})};
     }
     modelUI('ok',name||String(src)); return true;
   }catch(e){
@@ -634,12 +634,17 @@ function prep(img,S){
   const w=img.videoWidth||img.naturalWidth,h=img.videoHeight||img.naturalHeight,r=Math.min(S/w,S/h),nw=Math.round(w*r),nh=Math.round(h*r),dx=(S-nw)>>1,dy=(S-nh)>>1;
   x.drawImage(img,dx,dy,nw,nh); return {d:x.getImageData(0,0,S,S).data,S,r,dx,dy};
 }
+function prepCls(img,S){
+  const c=document.createElement('canvas'); c.width=c.height=S; const x=c.getContext('2d');
+  const w=img.videoWidth||img.naturalWidth,h=img.videoHeight||img.naturalHeight,k=S/Math.min(w,h),nw=w*k,nh=h*k;
+  x.imageSmoothingQuality='high'; x.drawImage(img,(S-nw)/2,(S-nh)/2,nw,nh); return {d:x.getImageData(0,0,S,S).data,S,r:1,dx:0,dy:0};
+}
 function decode(o,p){
   const dims=o.dims,data=o.data;
   if(dims.length===2){ // تصنيف
     let a=Array.from(data); const s=a.reduce((x,y)=>x+y,0);
     if(a.some(v=>v<0||v>1)||Math.abs(s-1)>.01){ const m=Math.max(...a),e=a.map(v=>Math.exp(v-m)),t=e.reduce((x,y)=>x+y,0); a=e.map(v=>v/t); }
-    let k=0; a.forEach((v,i)=>{ if(v>a[k]) k=i; }); return {idx:k,conf:a[k],box:null};
+    let k=0; a.forEach((v,i)=>{ if(v>a[k]) k=i; }); return {idx:k,conf:a[k],box:null,probs:a};
   }
   let C,N,get; if(dims[1]<dims[2]){ C=dims[1]; N=dims[2]; get=(c,i)=>data[c*N+i]; } else { N=dims[1]; C=dims[2]; get=(c,i)=>data[i*C+c]; }
   let best={idx:-1,conf:0,box:null}; const cand=[];
@@ -668,9 +673,9 @@ async function infer(img){
     const o={dims:out.shape,data:await out.data()}; t.dispose(); out.dispose(); return decode(o,p);
   }
   let err;
-  for(const S of [...new Set([inSize,640,320,224])]){
+  for(const S of (sess.cls?[320]:[...new Set([inSize,640,320,224])])){
     try{
-      const p=prep(img,S), n=S*S, f=new Float32Array(3*n);
+      const p=sess.cls?prepCls(img,S):prep(img,S), n=S*S, f=new Float32Array(3*n);
       for(let i=0;i<n;i++){ f[i]=p.d[i*4]/255; f[n+i]=p.d[i*4+1]/255; f[2*n+i]=p.d[i*4+2]/255; }
       const out=await sess.s.run({[sess.s.inputNames[0]]:new ort.Tensor('float32',f,[1,3,S,S])}); inSize=S;
       return decode(out[sess.s.outputNames[0]],p);
@@ -692,7 +697,7 @@ function renderGuard(t,spots,from){
   r.hidden=!m; if(m) r.textContent='مؤشر الطقس: '+m;
 }
 /* ============== وضع الفلاح وجودة الصورة ============== */
-const CONF_SURE=0.6, MARGIN=0.15;
+const CONF_SURE=0.8, MARGIN=0.15;   // 0.8: نتيجة 60% للصدأ الأسود على أوراق جافة كانت خاطئة على الأرجح
 let SIMPLE=false;
 function setMode(v){ SIMPLE=v; document.body.classList.toggle('simple',v); const b=$('modeBtn'); if(b) b.textContent=v?'وضع المختص':'وضع الفلاح';
   const l=$('bLaunch'); if(l) l.textContent=v?'حلّل الصور':'أطلق الدرون وأرسل الصور إلى WheatGuard';
@@ -719,6 +724,7 @@ function qualityMsg(q){
   return null;
 }
 function topClasses(res){
+  if(res.probs) return res.probs.map((c,i)=>[LABELS[i],c]).filter(x=>x[0]).sort((a,b)=>b[1]-a[1]).slice(0,3);
   const m={}; (res.all&&res.all.length?res.all:[res]).forEach(d=>{ const e=LABELS[d.idx]; if(e&&(!m[e]||d.conf>m[e])) m[e]=d.conf; });
   return Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,3);
 }
